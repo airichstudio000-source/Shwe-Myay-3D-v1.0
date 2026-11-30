@@ -23,38 +23,63 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Prepare web files
+      - name: Prepare web files (bundle three.js offline)
         run: |
-          if [ ! -f package.json ]; then npm init -y; fi
-          if node -e "process.exit(require('./package.json').scripts && require('./package.json').scripts.build ? 0 : 1)"; then
-            npm install
-            npm run build -- --base=./
-            if [ -d dist ]; then WEBDIR=dist; elif [ -d build ]; then WEBDIR=build; else echo "build output not found"; exit 1; fi
-          else
-            mkdir -p www
-            rsync -a --exclude='.git' --exclude='.github' --exclude='node_modules' --exclude='www' --exclude='android' ./ www/
-            WEBDIR=www
-          fi
-          echo "WEBDIR=$WEBDIR" >> $GITHUB_ENV
-          ls -la $WEBDIR
-
-      - name: Install Capacitor
-        run: npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          set -e
+          test -f index.html || { echo "index.html not found in repo root"; exit 1; }
+          test -f icon.png || { echo "icon.png not found in repo root"; exit 1; }
+          mkdir -p www /tmp/t
+          (cd /tmp/t && npm init -y >/dev/null && npm install three@0.170.0)
+          mkdir -p www/vendor/three/addons/environments
+          cp /tmp/t/node_modules/three/build/three.module.js www/vendor/three/three.module.js
+          cp /tmp/t/node_modules/three/examples/jsm/environments/RoomEnvironment.js www/vendor/three/addons/environments/RoomEnvironment.js
+          cp index.html www/index.html
+          if [ -d public ]; then cp -r public/. www/; fi
+          sed -i 's|https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js|./vendor/three/three.module.js|' www/index.html
+          sed -i 's|https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/|./vendor/three/addons/|' www/index.html
+          grep -n "vendor/three" www/index.html
+          ls -la www www/vendor/three
 
       - name: Create Android project
         run: |
-          npx cap init "Shwe Myay 3D" com.shwemyay.game --web-dir=$WEBDIR
+          set -e
+          mkdir -p build/app
+          cd build/app
+          npm init -y >/dev/null
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          cp -r ../../www ./www
+          npx cap init "Shwe Myay 3D" com.shwemyay.game --web-dir=www
           npx cap add android
           npx cap sync android
 
+      - name: App icon
+        run: |
+          set -e
+          sudo apt-get update -y
+          sudo apt-get install -y imagemagick
+          RES=build/app/android/app/src/main/res
+          rm -f $RES/mipmap-anydpi-v26/ic_launcher.xml $RES/mipmap-anydpi-v26/ic_launcher_round.xml
+          rm -f $RES/mipmap-*/ic_launcher_foreground.png
+          for pair in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+            d=${pair%%:*}; s=${pair##*:}
+            mkdir -p $RES/mipmap-$d
+            convert icon.png -resize ${s}x${s} $RES/mipmap-$d/ic_launcher.png
+            cp $RES/mipmap-$d/ic_launcher.png $RES/mipmap-$d/ic_launcher_round.png
+          done
+
       - name: Landscape and fullscreen
         run: |
-          sed -i 's/<activity/<activity android:screenOrientation="sensorLandscape"/' android/app/src/main/AndroidManifest.xml
-          sed -i 's|<style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">|&\n        <item name="android:windowFullscreen">true</item>|' android/app/src/main/res/values/styles.xml
+          set -e
+          MF=build/app/android/app/src/main/AndroidManifest.xml
+          ST=build/app/android/app/src/main/res/values/styles.xml
+          sed -i 's/<activity/<activity android:screenOrientation="sensorLandscape"/' $MF
+          sed -i 's|<style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">|&\n        <item name="android:windowFullscreen">true</item>|' $ST
+          grep -n "screenOrientation" $MF
+          grep -n "windowFullscreen" $ST
 
       - name: Build debug APK
         run: |
-          cd android
+          cd build/app/android
           chmod +x gradlew
           ./gradlew assembleDebug
 
@@ -62,4 +87,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ShweMyay3D-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: build/app/android/app/build/outputs/apk/debug/app-debug.apk
