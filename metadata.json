@@ -1,0 +1,6 @@
+{
+  "name": "Shwe Myay 3D",
+  "description": "Mobile-friendly 3D low-poly open-world prototype set in Myanmar using Three.js, GTA-style third-person camera, multi-touch virtual joystick, jump, and sprint.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

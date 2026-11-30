@@ -1,0 +1,10 @@
+{
+  "name": "Shwe Myay 3D",
+  "short_name": "Shwe Myay 3D",
+  "description": "Myanmar 3-City Low-Poly Open World Game (Yangon, Mandalay & Nay Pyi Taw)",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#000000",
+  "theme_color": "#000000"
+}
