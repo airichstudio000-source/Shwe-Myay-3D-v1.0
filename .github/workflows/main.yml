@@ -1,0 +1,65 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Prepare web files
+        run: |
+          if [ ! -f package.json ]; then npm init -y; fi
+          if node -e "process.exit(require('./package.json').scripts && require('./package.json').scripts.build ? 0 : 1)"; then
+            npm install
+            npm run build -- --base=./
+            if [ -d dist ]; then WEBDIR=dist; elif [ -d build ]; then WEBDIR=build; else echo "build output not found"; exit 1; fi
+          else
+            mkdir -p www
+            rsync -a --exclude='.git' --exclude='.github' --exclude='node_modules' --exclude='www' --exclude='android' ./ www/
+            WEBDIR=www
+          fi
+          echo "WEBDIR=$WEBDIR" >> $GITHUB_ENV
+          ls -la $WEBDIR
+
+      - name: Install Capacitor
+        run: npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+
+      - name: Create Android project
+        run: |
+          npx cap init "Shwe Myay 3D" com.shwemyay.game --web-dir=$WEBDIR
+          npx cap add android
+          npx cap sync android
+
+      - name: Landscape and fullscreen
+        run: |
+          sed -i 's/<activity/<activity android:screenOrientation="sensorLandscape"/' android/app/src/main/AndroidManifest.xml
+          sed -i 's|<style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">|&\n        <item name="android:windowFullscreen">true</item>|' android/app/src/main/res/values/styles.xml
+
+      - name: Build debug APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ShweMyay3D-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
